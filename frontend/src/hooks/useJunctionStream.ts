@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { api } from '../lib/api';
+import { api, API_BASE } from '../lib/api';
 import type { AuditRow, ConnectionState, JunctionView } from '../lib/types';
 
 interface Handlers {
@@ -57,7 +57,7 @@ export function useJunctionStream(junctionId: string | null, handlers: Handlers)
       if (closed) return;
       es?.close();
       lastMessageAt = Date.now();
-      const source = new EventSource(`/api/junctions/${encodeURIComponent(junctionId)}/stream`);
+      const source = new EventSource(`${API_BASE}/junctions/${encodeURIComponent(junctionId)}/stream`);
       es = source;
       source.addEventListener('snapshot', (e) => {
         lastMessageAt = Date.now();

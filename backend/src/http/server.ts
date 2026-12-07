@@ -28,9 +28,23 @@ class ApiError extends Error {
 
 const MAX_BATCH = 100;
 
+/**
+ * CORS_ORIGIN: comma-separated list of allowed browser origins (e.g. the Vercel URL).
+ * Unset = allow any origin (fine for local development and demos).
+ */
+const ALLOWED_ORIGINS = (process.env.CORS_ORIGIN ?? '')
+  .split(',')
+  .map((o) => o.trim().replace(/\/+$/, ''))
+  .filter(Boolean);
+
+function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true; // same-origin / curl
+  return ALLOWED_ORIGINS.length === 0 || ALLOWED_ORIGINS.includes(origin);
+}
+
 export function buildServer(registry: JunctionRegistry, repo: Repository, clock: () => number = Date.now): FastifyInstance {
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? 'info' } });
-  app.register(cors, { origin: true });
+  app.register(cors, { origin: (origin, cb) => cb(null, isAllowedOrigin(origin)) });
 
   const view = (s: JunctionState) => junctionView(s, registry.controller.getSettings(s.id), clock());
   const actorFor = (id: string) => registry.get(id);
@@ -199,6 +213,9 @@ export function buildServer(registry: JunctionRegistry, repo: Repository, clock:
   // Server-Sent Events: a snapshot on every change (plus once a second for timers) and new audit rows.
   app.get<{ Params: { id: string } }>('/api/junctions/:id/stream', (req, reply) => {
     const actor = actorFor(req.params.id);
+    const origin = req.headers.origin;
+    if (!isAllowedOrigin(origin)) throw new ApiError(403, 'ORIGIN_NOT_ALLOWED', `origin ${origin} is not allowed`);
+    // Hijacked replies bypass Fastify hooks, so the CORS header is set by hand here.
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {
@@ -206,7 +223,7 @@ export function buildServer(registry: JunctionRegistry, repo: Repository, clock:
       'Cache-Control': 'no-cache, no-transform',
       Connection: 'keep-alive',
       'X-Accel-Buffering': 'no',
-      'Access-Control-Allow-Origin': (req.headers.origin as string) ?? '*',
+      ...(origin ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {}),
     });
     const send = (event: string, data: unknown) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     res.write('retry: 2000\n\n');

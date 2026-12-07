@@ -1,0 +1,34 @@
+# Render Blueprint for the backend API (Dashboard → New → Blueprint → pick this repo).
+#
+# The API must run as ONE long-lived process: it keeps a per-junction actor, signal
+# timers and SSE connections in memory. Do not scale it to more than one instance.
+services:
+  - type: web
+    name: bay-interlock-api
+    runtime: node
+    # Free plan: works for demos, but the filesystem is ephemeral, so the SQLite
+    # database (state + audit log) resets on every redeploy/restart, and the service
+    # sleeps after ~15 min without traffic. For real persistence use the paid plan
+    # with the disk below (uncomment it and set DB_FILE to /var/data/interlock.db).
+    plan: free
+    # --ignore-scripts: better-sqlite3 ships prebuilt linux-x64 binaries; skip the needless node-gyp compile
+    buildCommand: npm ci --include=dev --ignore-scripts && npm run build -w backend
+    startCommand: npm run start:prod -w backend
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 22.18.0
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: API_PORT
+        value: "10000"
+      - key: DB_FILE
+        value: data/interlock.db
+      # Set to your Vercel URL(s), comma-separated, e.g. https://bay-interlock.vercel.app
+      - key: CORS_ORIGIN
+        sync: false
+    # disk:
+    #   name: interlock-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

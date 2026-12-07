@@ -15,9 +15,34 @@ npm test               # backend test suite
 npm run typecheck
 ```
 
-`API_PORT`, `API_HOST` and `DB_FILE` (default `backend/data/interlock.db`) configure the backend. Junction
-`JCT-A` is created automatically on first start. The API collection is in
-[`docs/api.postman_collection.json`](docs/api.postman_collection.json) (Postman / Bruno / Insomnia import).
+`API_PORT`, `API_HOST`, `DB_FILE` (default `backend/data/interlock.db`) and `CORS_ORIGIN` (comma-separated
+allowed origins; unset = any) configure the backend. Junction `JCT-A` is created automatically on first start.
+The API collection is in [`docs/api.postman_collection.json`](docs/api.postman_collection.json)
+(Postman / Bruno / Insomnia import).
+
+### Deployment: backend on Render, frontend on Vercel
+
+The API must run as **one long-lived process**: per-junction actors, signal timers and SSE streams live in
+memory. That rules out serverless functions for the backend, so it runs on Render and only the static console
+runs on Vercel.
+
+**1. Backend → Render** (uses [`render.yaml`](render.yaml))
+1. Render dashboard → **New → Blueprint** → connect this GitHub repo → apply.
+2. When asked for `CORS_ORIGIN`, enter the Vercel URL (you can fill it in after step 2 and redeploy).
+3. Note the service URL, e.g. `https://bay-interlock-api.onrender.com`, and check `…/api/health`.
+
+The blueprint uses the **free plan**: the SQLite file is on an ephemeral disk, so state and audit log reset
+on each redeploy/restart, and the service sleeps after ~15 min idle (the first request then takes ~30–60 s).
+For persistence across restarts use a paid plan with the disk block in `render.yaml` and
+`DB_FILE=/var/data/interlock.db`. Keep the service at **one instance**.
+
+**2. Frontend → Vercel** (uses [`frontend/vercel.json`](frontend/vercel.json))
+1. Vercel → **Add New → Project** → import this repo → set **Root Directory** to `frontend`.
+2. Add the environment variable `VITE_API_URL` = the Render URL from step 1 (no `/api` suffix).
+3. Deploy, then put the Vercel URL into Render's `CORS_ORIGIN` and redeploy the API.
+
+Both installs use `npm ci --ignore-scripts`: `better-sqlite3` ships prebuilt binaries for Linux/macOS/Windows,
+so the node-gyp fallback compile is skipped.
 
 ---
 

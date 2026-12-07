@@ -1,5 +1,11 @@
 import type { Direction, HistoryResponse, JunctionSummary, JunctionView, Mode, VehicleType } from './types';
 
+/**
+ * Backend origin. Empty in development (Vite proxies /api to the local API).
+ * In production set VITE_API_URL at build time, e.g. https://bay-interlock-api.onrender.com
+ */
+export const API_BASE = `${(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')}/api`;
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -18,7 +24,7 @@ export class ApiError extends Error {
 async function request<T>(method: string, path: string, body?: unknown): Promise<{ status: number; data: T }> {
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(`${API_BASE}${path}`, {
       method,
       headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
