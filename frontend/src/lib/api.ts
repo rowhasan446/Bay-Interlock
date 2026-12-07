@@ -34,10 +34,17 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   const text = await res.text();
   let data: unknown = null;
+  let parsed = true;
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
     data = null;
+    parsed = false;
+  }
+  // An HTML page instead of JSON means we hit the static host, not the API
+  // (VITE_API_URL missing or wrong at build time). Treat it as unreachable.
+  if (res.ok && !parsed) {
+    throw new ApiError(0, 'BACKEND_OFFLINE', `Expected JSON from ${API_BASE}${path} — check VITE_API_URL`);
   }
   const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
   if (!res.ok) {
@@ -72,7 +79,11 @@ export interface CreateJunctionInput {
 export type ControllerResponse = 'ACK' | 'NACK' | 'DELAYED_ACK' | 'OFFLINE' | 'ONLINE';
 
 export const api = {
-  listJunctions: () => request<JunctionSummary[]>('GET', '/junctions').then((r) => r.data),
+  listJunctions: () =>
+    request<JunctionSummary[]>('GET', '/junctions').then((r) => {
+      if (!Array.isArray(r.data)) throw new ApiError(0, 'BACKEND_OFFLINE', 'Unexpected junction list response');
+      return r.data;
+    }),
   getJunction: (id: string) => request<JunctionView>('GET', `/junctions/${encodeURIComponent(id)}`).then((r) => r.data),
   createJunction: (input: CreateJunctionInput) => request<JunctionView>('POST', '/junctions', input).then((r) => r.data),
   sendEvent: (event: TelemetryInput) =>

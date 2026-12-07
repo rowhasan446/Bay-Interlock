@@ -48,8 +48,9 @@ export const initialState: AppState = {
 export function reducer(state: AppState, action: Action): AppState {
   switch (action.type) {
     case 'junctions': {
-      const selectedId = state.selectedId ?? action.junctions[0]?.id ?? null;
-      return { ...state, junctions: action.junctions, selectedId };
+      const list = Array.isArray(action.junctions) ? action.junctions : [];
+      const selectedId = state.selectedId ?? list[0]?.id ?? null;
+      return { ...state, junctions: list, selectedId };
     }
     case 'select':
       if (action.id === state.selectedId) return state;
