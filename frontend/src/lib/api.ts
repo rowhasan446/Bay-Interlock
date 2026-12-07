@@ -48,8 +48,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
   const err = (data as { error?: { code?: string; message?: string } } | null)?.error;
   if (!res.ok) {
-    // The dev proxy answers 5xx without a JSON body when the API process is down.
-    if (res.status >= 500 && !err) throw new ApiError(0, 'BACKEND_OFFLINE', 'Backend unreachable');
+    // Our API always answers errors with a JSON { error } body. Anything else came from
+    // something in front of it: the dev proxy (5xx while the API is down) or a static
+    // host 404 because VITE_API_URL was not set at build time.
+    if (!err) {
+      throw new ApiError(0, 'BACKEND_OFFLINE', `No API at ${API_BASE} (HTTP ${res.status}) — check VITE_API_URL`);
+    }
     throw new ApiError(res.status, err?.code ?? `HTTP_${res.status}`, err?.message ?? res.statusText, data);
   }
   return { status: res.status, data: data as T };
